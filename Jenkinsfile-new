@@ -14,12 +14,15 @@ pipeline {
     }
 
     environment {
-        APP_NAME       = 're-be'
-        IMAGE_NAME     = 're-be'
-        CONTAINER_NAME = 're-be'
-        APP_PORT       = '3044'
-        SONAR_PROJECT  = 're-be'
+        APP_NAME        = 're-be'
+        IMAGE_NAME      = 're-be'
+        CONTAINER_NAME  = 're-be'
+        APP_PORT        = '3044'
+        SONAR_PROJECT   = 're-be'
         DOCKER_BUILDKIT = '1'
+        TRIVY_CACHE_DIR = '/var/jenkins_home/trivy-cache'
+        NPM_CACHE_DIR   = '/var/jenkins_home/npm-cache'
+        DOCKER_NETWORK  = 'devsecops-net'
     }
 
     stages {
@@ -31,10 +34,19 @@ pipeline {
             }
         }
 
+        stage('Prepare Cache') {
+            steps {
+                sh '''
+                    mkdir -p "$TRIVY_CACHE_DIR"
+                    mkdir -p "$NPM_CACHE_DIR"
+                '''
+            }
+        }
+
         stage('Install Dependencies') {
             steps {
                 sh '''
-                    npm ci --cache /var/jenkins_home/npm-cache
+                    npm ci --cache "$NPM_CACHE_DIR"
                 '''
             }
         }
@@ -86,23 +98,12 @@ pipeline {
                     steps {
                         sh '''
                             trivy fs \
-                            --cache-dir /var/jenkins_home/trivy-cache \
-                            --scanners vuln \
-                            --exit-code 1 \
-                            --severity HIGH,CRITICAL \
-                            --ignore-unfixed \
-                            .
-                        '''
-                    }
-                }
-
-                stage('Docker Build') {
-                    steps {
-                        sh '''
-                            docker build \
-                            --pull \
-                            -t ${IMAGE_NAME}:${BUILD_NUMBER} \
-                            -t ${IMAGE_NAME}:latest .
+                                --cache-dir "$TRIVY_CACHE_DIR" \
+                                --scanners vuln \
+                                --exit-code 1 \
+                                --severity HIGH,CRITICAL \
+                                --ignore-unfixed \
+                                .
                         '''
                     }
                 }
@@ -117,15 +118,26 @@ pipeline {
             }
         }
 
+        stage('Docker Build') {
+            steps {
+                sh '''
+                    docker build \
+                        -t "$IMAGE_NAME:$BUILD_NUMBER" \
+                        -t "$IMAGE_NAME:latest" \
+                        .
+                '''
+            }
+        }
+
         stage('Trivy Image Scan') {
             steps {
                 sh '''
                     trivy image \
-                    --cache-dir /var/jenkins_home/trivy-cache \
-                    --exit-code 1 \
-                    --severity HIGH,CRITICAL \
-                    --ignore-unfixed \
-                    ${IMAGE_NAME}:${BUILD_NUMBER}
+                        --cache-dir "$TRIVY_CACHE_DIR" \
+                        --exit-code 1 \
+                        --severity HIGH,CRITICAL \
+                        --ignore-unfixed \
+                        "$IMAGE_NAME:$BUILD_NUMBER"
                 '''
             }
         }
@@ -134,7 +146,7 @@ pipeline {
             steps {
                 script {
                     def oldContainer = sh(
-                        script: "docker ps -a --filter name=^/${CONTAINER_NAME}$ --format '{{.ID}}'",
+                        script: 'docker ps -a --filter "name=^/${CONTAINER_NAME}$" --format "{{.ID}}"',
                         returnStdout: true
                     ).trim()
 
@@ -142,51 +154,61 @@ pipeline {
 
                     if (oldContainer) {
                         oldImage = sh(
-                            script: "docker inspect --format='{{.Config.Image}}' ${CONTAINER_NAME}",
+                            script: 'docker inspect --format="{{.Config.Image}}" "$CONTAINER_NAME"',
                             returnStdout: true
                         ).trim()
                     }
 
                     withCredentials([
-                        file(credentialsId: 're-be-env',
-                             variable: 'ENV_FILE')
+                        file(
+                            credentialsId: 're-be-env',
+                            variable: 'ENV_FILE'
+                        )
                     ]) {
                         try {
                             sh '''
-                                docker rm -f ${CONTAINER_NAME} || true
+                                docker rm -f "$CONTAINER_NAME" || true
 
                                 docker run -d \
-                                  --name ${CONTAINER_NAME} \
-                                  --restart unless-stopped \
-                                  --env-file "$ENV_FILE" \
-                                  -p ${APP_PORT}:3044 \
-                                  ${IMAGE_NAME}:${BUILD_NUMBER}
+                                    --name "$CONTAINER_NAME" \
+                                    --network "$DOCKER_NETWORK" \
+                                    --restart unless-stopped \
+                                    --env-file "$ENV_FILE" \
+                                    -p "$APP_PORT:3044" \
+                                    "$IMAGE_NAME:$BUILD_NUMBER"
                             '''
 
                             sleep 10
 
-                            sh """
-                                curl --fail --retry 5 --retry-delay 2 \
-                                http://localhost:${APP_PORT}/
-                            """
+                            sh '''
+                                curl --fail \
+                                    --retry 5 \
+                                    --retry-delay 2 \
+                                    http://re-be:3044/
+                            '''
+
+                            echo 'Deployment and health check successful.'
 
                         } catch (Exception err) {
 
                             echo 'Deployment failed. Starting rollback.'
 
-                            sh """
-                                docker rm -f ${CONTAINER_NAME} || true
-                            """
+                            sh '''
+                                docker rm -f "$CONTAINER_NAME" || true
+                            '''
 
                             if (oldImage) {
-                                sh """
+                                sh '''
                                     docker run -d \
-                                      --name ${CONTAINER_NAME} \
-                                      --restart unless-stopped \
-                                      --env-file "\$ENV_FILE" \
-                                      -p ${APP_PORT}:3044 \
-                                      ${oldImage}
-                                """
+                                        --name "$CONTAINER_NAME" \
+                                        --network "$DOCKER_NETWORK" \
+                                        --restart unless-stopped \
+                                        --env-file "$ENV_FILE" \
+                                        -p "$APP_PORT:3044" \
+                                        "$OLD_IMAGE"
+                                '''.replace('$OLD_IMAGE', oldImage)
+                            } else {
+                                echo 'No previous image found for rollback.'
                             }
 
                             throw err
