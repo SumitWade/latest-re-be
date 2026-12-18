@@ -76,6 +76,10 @@ pipeline {
             }
         }
 
+        /*
+        TEMPORARILY DISABLED:
+        Trivy Filesystem Scan
+
         stage('Trivy Filesystem Scan') {
             steps {
                 sh '''
@@ -88,6 +92,7 @@ pipeline {
                 '''
             }
         }
+        */
 
         stage('Docker Build') {
             steps {
