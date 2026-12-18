@@ -42,7 +42,7 @@ pipeline {
                 script {
                     def scannerHome = tool 'sonar-scanner'
 
-                    withSonarQubeEnv('sonar-server') {
+                    withSonarQubeEnv('SonarQube servers') {
                         sh """
                             ${scannerHome}/bin/sonar-scanner \
                             -Dsonar.projectKey=${SONAR_PROJECT} \
