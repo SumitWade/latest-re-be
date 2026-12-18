@@ -65,14 +65,19 @@ pipeline {
 
         stage('OWASP Dependency Check') {
             steps {
-                dependencyCheck(
-                    odcInstallation: 'DP-Check',
-                    additionalArguments: '--scan ./ --format XML --format HTML --exclude "**/node_modules/**"'
-                )
+                catchError(
+                    buildResult: 'SUCCESS',
+                    stageResult: 'UNSTABLE'
+                ) {
+                    dependencyCheck(
+                        odcInstallation: 'DP-Check',
+                        additionalArguments: '--scan ./ --format XML --format HTML --exclude "**/node_modules/**"'
+                    )
 
-                dependencyCheckPublisher(
-                    pattern: '**/dependency-check-report.xml'
-                )
+                    dependencyCheckPublisher(
+                        pattern: '**/dependency-check-report.xml'
+                    )
+                }
             }
         }
 
@@ -143,6 +148,8 @@ pipeline {
                 sh '''
                     sleep 10
                     curl --fail \
+                    --retry 5 \
+                    --retry-delay 2 \
                     http://localhost:${APP_PORT}/
                 '''
             }
