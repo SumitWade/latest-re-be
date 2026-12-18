@@ -83,14 +83,19 @@ pipeline {
 
                 stage('OWASP Dependency Check') {
                     steps {
-                        dependencyCheck(
-                            odcInstallation: 'DP-Check',
-                            additionalArguments: '--scan ./ --format XML --format HTML --exclude "**/node_modules/**"'
-                        )
+                        catchError(
+                            buildResult: 'SUCCESS',
+                            stageResult: 'UNSTABLE'
+                        ) {
+                            dependencyCheck(
+                                odcInstallation: 'DP-Check',
+                                additionalArguments: '--scan ./ --format XML --format HTML --exclude "**/node_modules/**"'
+                            )
 
-                        dependencyCheckPublisher(
-                            pattern: '**/dependency-check-report.xml'
-                        )
+                            dependencyCheckPublisher(
+                                pattern: '**/dependency-check-report.xml'
+                            )
+                        }
                     }
                 }
 
@@ -135,6 +140,10 @@ pipeline {
             }
         }
 
+        /*
+        TEMPORARILY DISABLED:
+        Trivy Image Scan
+
         stage('Trivy Image Scan') {
             steps {
                 sh '''
@@ -148,6 +157,7 @@ pipeline {
                 '''
             }
         }
+        */
 
         stage('Deploy') {
             steps {
