@@ -7,7 +7,6 @@ pipeline {
     }
 
     environment {
-        APP_NAME       = 're-be'
         IMAGE_NAME     = 're-be'
         CONTAINER_NAME = 're-be'
         APP_PORT       = '3044'
@@ -115,8 +114,10 @@ pipeline {
         stage('Deploy to WSL') {
             steps {
                 withCredentials([
-                    file(credentialsId: 're-be-env',
-                         variable: 'ENV_FILE')
+                    file(
+                        credentialsId: 're-be-env',
+                        variable: 'ENV_FILE'
+                    )
                 ]) {
                     sh '''
                         docker rm -f ${CONTAINER_NAME} || true
@@ -136,7 +137,8 @@ pipeline {
             steps {
                 sh '''
                     sleep 10
-                    curl --fail http://localhost:${APP_PORT}/
+                    curl --fail \
+                    http://localhost:${APP_PORT}/
                 '''
             }
         }
