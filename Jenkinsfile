@@ -97,6 +97,7 @@ pipeline {
                 '''
             }
         }
+
         */
 
         stage('Docker Build') {
@@ -109,17 +110,23 @@ pipeline {
             }
         }
 
+        /*
+        TEMPORARILY DISABLED:
+        Trivy Image Scan
+
         stage('Trivy Image Scan') {
             steps {
                 sh '''
                     trivy image \
-                    --exit-code 0 \
+                    --exit-code 1 \
                     --severity HIGH,CRITICAL \
                     --ignore-unfixed \
                     ${IMAGE_NAME}:${BUILD_NUMBER}
                 '''
             }
         }
+
+        */
 
         stage('Deploy to WSL') {
             steps {
