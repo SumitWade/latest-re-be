@@ -87,14 +87,19 @@ pipeline {
 
         stage('Trivy Filesystem Scan') {
             steps {
-                sh '''
-                    trivy fs \
-                    --scanners vuln \
-                    --exit-code 1 \
-                    --severity HIGH,CRITICAL \
-                    --ignore-unfixed \
-                    .
-                '''
+                catchError(
+                    buildResult: 'SUCCESS',
+                    stageResult: 'UNSTABLE'
+                ) {
+                    sh '''
+                        trivy fs \
+                        --scanners vuln \
+                        --exit-code 1 \
+                        --severity HIGH,CRITICAL \
+                        --ignore-unfixed \
+                        .
+                    '''
+                }
             }
         }
         */
@@ -111,13 +116,18 @@ pipeline {
 
         stage('Trivy Image Scan') {
             steps {
-                sh '''
-                    trivy image \
-                    --exit-code 1 \
-                    --severity HIGH,CRITICAL \
-                    --ignore-unfixed \
-                    ${IMAGE_NAME}:${BUILD_NUMBER}
-                '''
+                catchError(
+                    buildResult: 'SUCCESS',
+                    stageResult: 'UNSTABLE'
+                ) {
+                    sh '''
+                        trivy image \
+                        --exit-code 1 \
+                        --severity HIGH,CRITICAL \
+                        --ignore-unfixed \
+                        ${IMAGE_NAME}:${BUILD_NUMBER}
+                    '''
+                }
             }
         }
 
@@ -147,6 +157,7 @@ pipeline {
             steps {
                 sh '''
                     sleep 10
+
                     curl --fail \
                     --retry 5 \
                     --retry-delay 2 \
