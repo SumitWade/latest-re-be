@@ -132,7 +132,16 @@ pipeline {
             }
         }
 
-        
+        stage('Application Health Check') {
+            steps {
+                sh '''
+                    sleep 10
+                    curl --fail http://localhost:${APP_PORT}/
+                '''
+            }
+        }
+    }
+
     post {
         success {
             echo 'DevSecOps pipeline completed successfully!'
